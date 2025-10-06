@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>محافظة الإسكندرية — شكاوى المواطنين</title>
+
+  <!-- خط عربي -->
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+  <!-- CSS المكتبات -->
+  <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css" />
+
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      margin: 0;
+      background: #f2f4f8;
+      color: #253746;
+    }
+    .header {
+      background: #005587;
+      color: #fff;
+      padding: 20px;
+      text-align: center;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 28px;
+      font-weight: 600;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 20px auto;
+      padding: 0 16px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .controls .card {
+      background: #fff;
+      border: 1px solid #e1e5ee;
+      border-radius: 8px;
+      padding: 12px;
+    }
+    button {
+      background: #005587;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 16px;
+      cursor: pointer;
+      font-size: 15px;
+    }
+    button:disabled {
+      background: #8baac3;
+      cursor: not-allowed;
+    }
+    .card label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+    canvas {
+      width: 100% !important;
+      height: 300px !important;
+    }
+    .data-section {
+      background: #fff;
+      border: 1px solid #e1e5ee;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 40px;
+    }
+    /* فوتر */
+    .footer {
+      background: #253746;
+      color: #fff;
+      text-align: center;
+      padding: 14px 0;
+      font-size: 14px;
+    }
+    .footer a {
+      color: #aad4ff;
+      text-decoration: none;
+    }
+    /* استجابة الهواتف */
+    @media (max-width: 768px) {
+      .controls {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="header">
+    <h1>محافظة الإسكندرية — شكاوى المواطنين على الصفحة الرسمية</h1>
+  </header>
+
+  <div class="container">
+    <div class="controls">
+      <div class="card">
+        <label for="areaFilter">فلتر المنطقة:</label>
+        <select id="areaFilter">
+          <option value="">كل المناطق</option>
+        </select>
+      </div>
+      <div class="card">
+        <button id="refreshBtn">تحديث البيانات</button>
+      </div>
+    </div>
+
+    <div class="data-section">
+      <canvas id="barChart"></canvas>
+    </div>
+
+    <div class="data-section">
+      <table id="dataTable" class="display" style="width:100%">
+        <thead id="tableHead"></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer class="footer">
+    © 2025 محافظة الإسكندرية | كل الحقوق محفوظة  
+    <br>
+    تم إنشاء هذا الموقع باستخدام البيانات العامة لـ Google Sheets
+  </footer>
+
+  <!-- سكربتات -->
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <script>
+  (function(){
+    const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTB25UIOpPcwb1opBaDI5YEzlQ_WpamiItJF_69_Ta-GJ9t1cOJSEUIhJ61yU2NfKIHN31zYXV74-A-/pub?output=csv';
+
+    let dtInstance = null;
+    let barChart = null;
+
+    function fetchCsv(url) {
+      return fetch(url).then(r => {
+        if (!r.ok) throw new Error('فشل في جلب البيانات');
+        return r.text();
+      });
+    }
+
+    function parseCsv(text) {
+      const lines = text.trim().split('\n');
+      const headers = lines[0].split(',');
+      const rows = lines.slice(1).map(line => {
+        const cols = line.split(',');
+        const obj = {};
+        headers.forEach((h, i) => {
+          obj[h.trim()] = cols[i] ? cols[i].trim() : '';
+        });
+        return obj;
+      });
+      return { headers, rows };
+    }
+
+    function renderTable(headers, rows) {
+      const thead = document.getElementById('tableHead');
+      thead.innerHTML = '<tr>' + headers.map(h => `<th>${h}</th>`).join('') + '</tr>';
+
+      const tbody = document.getElementById('tableBody');
+      tbody.innerHTML = rows.map(r => {
+        return '<tr>' + headers.map(h => `<td>${escapeHtml(r[h] || '')}</td>`).join('') + '</tr>';
+      }).join('');
+
+      if (dtInstance) {
+        dtInstance.destroy();
+        $('#dataTable').empty();
+        $('#dataTable').append(thead);
+        $('#dataTable').append(tbody);
+      }
+      dtInstance = $('#dataTable').DataTable({
+        pageLength: 10,
+        order: [[0, 'desc']],
+        language: {
+          url: "https://cdn.datatables.net/plug-ins/1.13.6/i18n/ar.json"
+        }
+      });
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"'`=\/]/g, function (c) {
+        return {
+          '&':'&amp;',
+          '<':'&lt;',
+          '>':'&gt;',
+          '"':'&quot;',
+          "'":'&#39;',
+          '/':'&#x2F;',
+          '`':'&#x60;',
+          '=':'&#x3D;'
+        }[c];
+      });
+    }
+
+    function aggregateByArea(rows) {
+      const counts = {};
+      rows.forEach(r => {
+        const area = (r['منطقة الشكوى'] || 'غير محددة').trim();
+        counts[area] = (counts[area] || 0) + 1;
+      });
+      // تحويل إلى مصفوفة مرتبة
+      const arr = [];
+      for (let k in counts) {
+        arr.push({ area: k, count: counts[k] });
+      }
+      arr.sort((a, b) => b.count - a.count);
+      return arr;
+    }
+
+    function renderBarChart(dataArr) {
+      const ctx = document.getElementById('barChart').getContext('2d');
+      const labels = dataArr.slice(0, 10).map(o => o.area);
+      const data = dataArr.slice(0, 10).map(o => o.count);
+
+      if (barChart) barChart.destroy();
+      barChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'عدد الشكاوى حسب المنطقة',
+            data,
+            backgroundColor: 'rgba(0, 85, 135, 0.7)',
+            borderColor: 'rgba(0, 85, 135, 1)',
+            borderWidth: 1
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    function populateFilter(rows) {
+      const areaFilter = document.getElementById('areaFilter');
+      const set = new Set(rows.map(r => (r['منطقة الشكوى'] || '').trim()).filter(x => x));
+      const arr = Array.from(set).sort();
+      areaFilter.innerHTML = '<option value="">كل المناطق</option>' + arr.map(a => `<option value="${a}">${a}</option>`).join('');
+      areaFilter.onchange = applyFilter;
+    }
+
+    function applyFilter() {
+      const val = document.getElementById('areaFilter').value;
+      if (!val) {
+        dtInstance.search('').columns().search('').draw();
+      } else {
+        // ابحث في عمود “منطقة الشكوى”
+        const colIndex = dtInstance.column(`${':contains("منطقة الشكوى")'}`);
+        // أسلوب بديل: نبحث في كل الصفوف
+        dtInstance.search('').draw();
+        dtInstance.column( getColumnIndex('منطقة الشكوى') ).search(val).draw();
+      }
+    }
+
+    function getColumnIndex(colName) {
+      const heads = $('#dataTable thead th').map((i, th) => $(th).text().trim()).get();
+      return heads.indexOf(colName);
+    }
+
+    async function refreshAll() {
+      document.getElementById('refreshBtn').disabled = true;
+      try {
+        const text = await fetchCsv(CSV_URL);
+        const { headers, rows } = parseCsv(text);
+        renderTable(headers, rows);
+        const dataAgg = aggregateByArea(rows);
+        renderBarChart(dataAgg);
+        populateFilter(rows);
+      } catch (err) {
+        console.error(err);
+        alert('خطأ في تحميل البيانات.');
+      } finally {
+        document.getElementById('refreshBtn').disabled = false;
+      }
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', refreshAll);
+
+    // أول تحميل تلقائي
+    refreshAll();
+
+  })();
+  </script>
+</body>
+</html>
